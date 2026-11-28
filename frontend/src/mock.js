@@ -42,7 +42,7 @@ export const mock = {
       tipoIndicadorDescricao: TIPOS[p.idTipoIndicador],
       dataHora: new Date().toISOString(),
       observacoes: p.observacoes,
-      status: 'ABERTO',
+      status: 'PENDENTE_VALIDACAO',
     };
     db.apontamentos.push(novo);
     save(db);
@@ -96,6 +96,68 @@ export const mock = {
     else db.volumesProducao.push(reg);
     save(db);
     return reg;
+  },
+
+  // Gera um histórico fictício de 14 dias para a prévia do overview gerencial.
+  // Determinístico (mesma semente = mesmos dados) e acrescenta aos registros existentes.
+  carregarExemplo: async () => {
+    const db = load();
+    let semente = 20261127 + db.apontamentos.length * 7919; // cada lote de exemplo sai diferente
+    const rnd = () => { semente = (semente * 1103515245 + 12345) % 2147483648; return semente / 2147483648; };
+    const HORAS = { 1: [7, 10, 13], 2: [15, 18, 21], 3: [23, 2, 4] };
+    const CHAVES = ['epiConforme', 'protecoesMaquinasConformes', 'rotasEmergenciaDesobstruidas', 'sinalizacaoAdequada', 'areaSemRiscosEvidentes'];
+    const PLANOS = ['Repor EPIs no posto e reforçar DDS', 'Reinstalar proteção e bloquear máquina até liberação', 'Desobstruir rota e remarcar piso', 'Trocar placa de sinalização danificada'];
+    const hoje = new Date();
+    hoje.setHours(0, 0, 0, 0);
+    for (let dia = 13; dia >= 0; dia -= 1) {
+      for (const area of AREAS) {
+        for (const turno of TURNOS) {
+          if (rnd() < 0.3) continue;
+          const data = new Date(hoje);
+          data.setDate(hoje.getDate() - dia);
+          const hora = HORAS[turno.idTurno][Math.floor(rnd() * 3)];
+          if (turno.idTurno === 3 && hora < 6) data.setDate(data.getDate() + 1);
+          data.setHours(hora, Math.floor(rnd() * 60), 0, 0);
+          if (data > new Date()) continue;
+          const idApontamento = db.apontamentos.length + 1;
+          const idUsuario = 2 + Math.floor(rnd() * 5);
+          const sorteioStatus = rnd();
+          const status = sorteioStatus < 0.06 ? 'REJEITADO' : sorteioStatus < 0.25 ? 'PENDENTE_VALIDACAO' : 'VALIDADO';
+          const seguranca = rnd() < 0.5;
+          db.apontamentos.push({
+            idApontamento,
+            nomeArea: area.nome,
+            nomeTurno: turno.nome,
+            nomeUsuario: USUARIOS[idUsuario],
+            tipoIndicadorDescricao: seguranca ? TIPOS[1] : TIPOS[2],
+            dataHora: data.toISOString(),
+            observacoes: 'Registro de exemplo gerado para a prévia do overview',
+            status,
+          });
+          const base = { 1: 46, 2: 38, 3: 52 }[area.idArea] - (turno.idTurno === 3 ? 6 : 0);
+          db.volumesProducao.push({
+            idVolumeProducao: Math.max(0, ...db.volumesProducao.map((v) => v.idVolumeProducao)) + 1,
+            idApontamento,
+            quantidadeProduzida: Math.round(base * (0.75 + rnd() * 0.4)),
+            dataHora: data.toISOString(),
+          });
+          if (seguranca) {
+            const falhaArea = area.idArea === 2 ? 0.12 : 0.05;
+            const verificacoes = Object.fromEntries(CHAVES.map((k) => [k, rnd() > falhaArea]));
+            const conforme = Object.values(verificacoes).every(Boolean);
+            db.auditoriasSeguranca.push({
+              idAuditoriaSeguranca: Math.max(0, ...db.auditoriasSeguranca.map((a) => a.idAuditoriaSeguranca)) + 1,
+              idApontamento,
+              verificacoes,
+              planoAcao: conforme || rnd() < 0.3 ? '' : PLANOS[Math.floor(rnd() * PLANOS.length)],
+              status: conforme ? 'CONFORME' : 'AÇÃO NECESSÁRIA',
+            });
+          }
+        }
+      }
+    }
+    save(db);
+    return db.apontamentos.length;
   },
 
   getAuditoriaSeguranca: async (id) => find(load().auditoriasSeguranca, id) || erro(404, 'Auditoria de segurança não encontrada'),

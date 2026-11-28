@@ -12,6 +12,12 @@ O endereço será:
 
 `https://leohamil31.github.io/projeto-jornada-renault-/`
 
+## Overview gerencial (Power BI)
+
+A operação acontece no gemba pelo sistema web; o overview do laboratório para gestores é entregue no
+Power BI, lendo apenas as views analíticas `vw_bi_*` criadas pela migration Flyway V9.
+Guia, consultas Power Query, medidas DAX e scripts SQL estão em [`bi/`](bi/README.md).
+
 Para executar localmente:
 
 ```bash

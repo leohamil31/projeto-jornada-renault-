@@ -1,0 +1,62 @@
+{
+  "name": "Lab Lean Renault",
+  "dataColors": [
+    "#257DE0",
+    "#F47230",
+    "#00B894",
+    "#F2A600",
+    "#EE7FAC",
+    "#008A17",
+    "#6A4CE2",
+    "#EC4647"
+  ],
+  "foreground": "#1A1A1A",
+  "foregroundNeutralSecondary": "#6B7280",
+  "foregroundNeutralTertiary": "#9CA3AF",
+  "background": "#FFFFFF",
+  "backgroundLight": "#F4F5F7",
+  "backgroundNeutral": "#E5E7EB",
+  "tableAccent": "#EFDF00",
+  "good": "#0F9D58",
+  "neutral": "#F2A900",
+  "bad": "#D93025",
+  "maximum": "#A68C00",
+  "center": "#EFDF00",
+  "minimum": "#FFFBD6",
+  "null": "#C9CED6",
+  "textClasses": {
+    "callout": { "fontSize": 28, "fontFace": "Segoe UI Semibold", "color": "#1A1A1A" },
+    "title": { "fontSize": 13, "fontFace": "Segoe UI Semibold", "color": "#1A1A1A" },
+    "header": { "fontSize": 12, "fontFace": "Segoe UI Semibold", "color": "#1A1A1A" },
+    "label": { "fontSize": 10, "fontFace": "Segoe UI", "color": "#6B7280" }
+  },
+  "visualStyles": {
+    "*": {
+      "*": {
+        "background": [{ "show": true, "color": { "solid": { "color": "#FFFFFF" } }, "transparency": 0 }],
+        "border": [{ "show": true, "color": { "solid": { "color": "#E5E7EB" } }, "radius": 12 }],
+        "dropShadow": [{ "show": true, "preset": "BottomRight", "transparency": 85 }],
+        "title": [{ "show": true, "fontSize": 13, "fontColor": { "solid": { "color": "#1A1A1A" } } }],
+        "categoryAxis": [{ "gridlineShow": false, "labelColor": { "solid": { "color": "#6B7280" } } }],
+        "valueAxis": [{ "gridlineShow": true, "gridlineColor": { "solid": { "color": "#E6E8EC" } }, "gridlineStyle": "solid", "labelColor": { "solid": { "color": "#6B7280" } } }]
+      }
+    },
+    "page": {
+      "*": {
+        "background": [{ "color": { "solid": { "color": "#F4F5F7" } }, "transparency": 0 }]
+      }
+    },
+    "card": {
+      "*": {
+        "labels": [{ "fontSize": 28, "color": { "solid": { "color": "#1A1A1A" } } }],
+        "categoryLabels": [{ "fontSize": 10, "color": { "solid": { "color": "#6B7280" } } }],
+        "border": [{ "show": true, "color": { "solid": { "color": "#EFDF00" } }, "radius": 12 }]
+      }
+    },
+    "slicer": {
+      "*": {
+        "border": [{ "show": true, "color": { "solid": { "color": "#E5E7EB" } }, "radius": 10 }]
+      }
+    }
+  }
+}

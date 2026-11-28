@@ -58,6 +58,8 @@ export const criarApontamento = impl.criarApontamento;
 export const criarAuditoriaSeguranca = impl.criarAuditoriaSeguranca;
 export const criarVolumeProducao = impl.criarVolumeProducao;
 export const getAuditoriaSeguranca = impl.getAuditoriaSeguranca;
+// Só existe no modo demonstração: popula o armazenamento local para a prévia do overview.
+export const carregarExemplo = USE_MOCK ? mock.carregarExemplo : null;
 export const getVolumeProducao = impl.getVolumeProducao;
 
 export default api;

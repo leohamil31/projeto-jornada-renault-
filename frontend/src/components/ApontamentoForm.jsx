@@ -1,8 +1,17 @@
 import { useEffect, useState } from 'react';
 import { criarApontamento, extrairErros, getAreas, getTurnos, TIPOS_INDICADOR, USUARIOS } from '../api.js';
-import { Errors } from '../ui.jsx';
+import { Errors, Segmented } from '../ui.jsx';
 
 const vazio = { idArea: '', idTurno: '', idUsuario: '', idTipoIndicador: '', observacoes: '' };
+
+// Turno em andamento agora (trata o turno que cruza a meia-noite).
+function turnoAtual(turnos) {
+  const agora = new Date().toTimeString().slice(0, 8);
+  const t = turnos.find(({ horaInicio, horaFim }) => (horaFim > horaInicio
+    ? agora >= horaInicio && agora < horaFim
+    : agora >= horaInicio || agora < horaFim));
+  return t ? String(t.idTurno) : '';
+}
 
 export default function ApontamentoForm({ onCriado }) {
   const [areas, setAreas] = useState([]);
@@ -13,11 +22,16 @@ export default function ApontamentoForm({ onCriado }) {
 
   useEffect(() => {
     Promise.all([getAreas(), getTurnos()])
-      .then(([a, t]) => { setAreas(a); setTurnos(t); })
+      .then(([a, t]) => {
+        setAreas(a);
+        setTurnos(t);
+        setForm((f) => ({ ...f, idTurno: f.idTurno || turnoAtual(t) }));
+      })
       .catch((e) => setErros(extrairErros(e)));
   }, []);
 
-  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+  const setValor = (k) => (v) => setForm((f) => ({ ...f, [k]: v }));
+  const set = (k) => (e) => setValor(k)(e.target.value);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -39,7 +53,7 @@ export default function ApontamentoForm({ onCriado }) {
         idTipoIndicador: Number(form.idTipoIndicador),
         observacoes: form.observacoes.trim(),
       });
-      setForm(vazio);
+      setForm({ ...vazio, idTurno: turnoAtual(turnos) });
       onCriado(criado);
     } catch (err) {
       setErros(extrairErros(err));
@@ -51,44 +65,43 @@ export default function ApontamentoForm({ onCriado }) {
   return (
     <form className="card" onSubmit={submit}>
       <h2>Novo apontamento</h2>
-      <p className="sub">Passo 1: registre o apontamento. Depois, faça a auditoria de segurança e informe o volume produzido.</p>
+      <p className="sub">Registre o que está acontecendo no posto. Em seguida o sistema leva você para a auditoria de segurança e o volume produzido.</p>
       <Errors erros={erros} />
+
+      <div className="campo">
+        <label>Área</label>
+        <Segmented nome="Área" valor={form.idArea} onChange={setValor('idArea')} colunas={areas.length || 3}
+          opcoes={areas.map((a) => ({ valor: a.idArea, label: a.nome, detalhe: a.codigo }))} />
+      </div>
+
+      <div className="campo">
+        <label>Turno {form.idTurno && form.idTurno === turnoAtual(turnos) && <span className="dica">em andamento agora</span>}</label>
+        <Segmented nome="Turno" valor={form.idTurno} onChange={setValor('idTurno')} colunas={turnos.length || 3}
+          opcoes={turnos.map((t) => ({ valor: t.idTurno, label: t.nome, detalhe: `${t.horaInicio?.slice(0, 5)}–${t.horaFim?.slice(0, 5)}` }))} />
+      </div>
+
+      <div className="campo">
+        <label>Tipo de registro</label>
+        <Segmented nome="Tipo de registro" valor={form.idTipoIndicador} onChange={setValor('idTipoIndicador')} colunas={3}
+          opcoes={TIPOS_INDICADOR.map((t) => ({ valor: t.id, label: t.nome }))} />
+      </div>
+
       <div className="grid">
         <div>
-          <label>Área</label>
-          <select value={form.idArea} onChange={set('idArea')}>
-            <option value="">Selecione...</option>
-            {areas.map((a) => <option key={a.idArea} value={a.idArea}>{a.nome}</option>)}
-          </select>
-        </div>
-        <div>
-          <label>Turno</label>
-          <select value={form.idTurno} onChange={set('idTurno')}>
-            <option value="">Selecione...</option>
-            {turnos.map((t) => <option key={t.idTurno} value={t.idTurno}>{t.nome} ({t.horaInicio?.slice(0, 5)}–{t.horaFim?.slice(0, 5)})</option>)}
-          </select>
-        </div>
-        <div>
-          <label>Responsável / Operador</label>
-          <select value={form.idUsuario} onChange={set('idUsuario')}>
+          <label htmlFor="responsavel">Responsável / Operador</label>
+          <select id="responsavel" value={form.idUsuario} onChange={set('idUsuario')}>
             <option value="">Selecione...</option>
             {USUARIOS.map((u) => <option key={u.id} value={u.id}>{u.nome}</option>)}
           </select>
         </div>
-        <div>
-          <label>Tipo de indicador</label>
-          <select value={form.idTipoIndicador} onChange={set('idTipoIndicador')}>
-            <option value="">Selecione...</option>
-            {TIPOS_INDICADOR.map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}
-          </select>
-        </div>
         <div className="full">
-          <label>Observações</label>
-          <textarea value={form.observacoes} onChange={set('observacoes')} placeholder="Descreva o contexto do apontamento" />
+          <label htmlFor="observacoes">Observações</label>
+          <textarea id="observacoes" value={form.observacoes} onChange={set('observacoes')}
+            placeholder="Ex.: início da produção do lote, troca de ferramenta às 10h, falta de peça na linha" />
         </div>
       </div>
       <div className="actions">
-        <button className="btn" disabled={loading}>{loading ? 'Salvando...' : 'Criar apontamento'}</button>
+        <button className="btn btn-grande" disabled={loading}>{loading ? 'Salvando...' : 'Criar apontamento e seguir'}</button>
       </div>
     </form>
   );

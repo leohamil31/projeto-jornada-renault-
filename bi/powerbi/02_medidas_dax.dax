@@ -1,0 +1,226 @@
+// ==========================================================
+// 02_medidas_dax.dax
+// Medidas do modelo "Overview Lab Lean".
+//
+// Pré-requisitos no modelo:
+//   - Tabela vazia "_Medidas" (Página Inicial > Inserir dados > OK)
+//     para guardar todas as medidas.
+//   - dCalendario marcada como tabela de datas (coluna "data").
+//   - Relacionamentos 1:* de direção única (ver README).
+//
+// Regras adotadas:
+//   - Toda razão usa DIVIDE (retorna BLANK em divisão por zero).
+//   - Índices agregados = razão de somas (nunca média de %).
+//   - A decomposição OEE = Disponibilidade x Desempenho x Qualidade
+//     fecha exatamente, porque Qualidade é ponderada pelo tempo ideal.
+//
+// Formato sugerido entre colchetes: [%] = 0,0% ; [n] = #.##0 ; [min] = #.##0 "min"
+// ==========================================================
+
+
+// ---------------- PASTA: 0. Parâmetros ----------------
+Meta OEE = 0.85                                   // [%] referência "classe mundial"; ajustar com o professor
+Meta Nota 5S = 4                                  // [0,0] nota média mínima (escala 0-5)
+Meta Conformidade Segurança = 1                   // [%] segurança: meta é 100%
+
+
+// ---------------- PASTA: 1. Apontamentos (gemba) ----------------
+Apontamentos = COUNTROWS ( fApontamento )                                            // [n]
+
+Apontamentos Válidos =                                                               // [n] exclui rejeitados
+CALCULATE ( [Apontamentos], fApontamento[considerar_kpi] = 1 )
+
+Apontamentos Validados =
+CALCULATE ( [Apontamentos], fApontamento[status] = "VALIDADO" )                      // [n]
+
+Apontamentos Pendentes =
+CALCULATE ( [Apontamentos], fApontamento[status] = "PENDENTE_VALIDACAO" )            // [n]
+
+Apontamentos Rejeitados =
+CALCULATE ( [Apontamentos], fApontamento[status] = "REJEITADO" )                     // [n]
+
+% Validados = DIVIDE ( [Apontamentos Validados], [Apontamentos] )                    // [%]
+
+% Rejeitados = DIVIDE ( [Apontamentos Rejeitados], [Apontamentos] )                  // [%]
+
+% Apontamentos com Detalhe =                                                         // [%] completude do registro
+DIVIDE (
+    CALCULATE (
+        [Apontamentos],
+        fApontamento[considerar_kpi] = 1,
+        FILTER (
+            fApontamento,
+            fApontamento[tem_seguranca] + fApontamento[tem_volume]
+                + fApontamento[tem_oee] + fApontamento[tem_5s] >= 1
+        )
+    ),
+    [Apontamentos Válidos]
+)
+
+Último Apontamento = MAX ( fApontamento[data_hora] )                                 // [dd/mm/aaaa hh:mm]
+
+
+// ---------------- PASTA: 2. Volume de produção ----------------
+Peças Produzidas = SUM ( fVolume[quantidade_produzida] )                             // [n]
+
+Registros de Volume = COUNTROWS ( fVolume )                                          // [n]
+
+Média Peças por Registro = DIVIDE ( [Peças Produzidas], [Registros de Volume] )      // [n]
+
+Peças por Dia Produtivo =                                                            // [n]
+DIVIDE ( [Peças Produzidas], DISTINCTCOUNT ( fVolume[data_producao] ) )
+
+Peças Acumulado no Mês = TOTALMTD ( [Peças Produzidas], dCalendario[data] )          // [n]
+
+Peças Mês Anterior =                                                                 // [n]
+CALCULATE ( [Peças Produzidas], DATEADD ( dCalendario[data], -1, MONTH ) )
+
+Var % Peças vs Mês Anterior =                                                        // [%]
+DIVIDE ( [Peças Produzidas] - [Peças Mês Anterior], [Peças Mês Anterior] )
+
+
+// ---------------- PASTA: 3. OEE ----------------
+Tempo Planejado (min) = SUM ( fOEE[tempo_planejado_min] )                            // [min]
+Tempo Parado (min) = SUM ( fOEE[tempo_parada_min] )                                  // [min]
+Tempo Operacional (min) = SUM ( fOEE[tempo_operacional_min] )                        // [min]
+Tempo Ideal (min) = SUM ( fOEE[tempo_ideal_min] )                                    // [min]
+Tempo Ideal Peças Boas (min) = SUM ( fOEE[tempo_ideal_boas_min] )                    // [min]
+Peças Apuradas (OEE) = SUM ( fOEE[quantidade_produzida] )                            // [n]
+Peças Boas = SUM ( fOEE[quantidade_boa] )                                            // [n]
+Peças Refugadas = SUM ( fOEE[quantidade_refugo] )                                    // [n]
+
+Disponibilidade = DIVIDE ( [Tempo Operacional (min)], [Tempo Planejado (min)] )      // [%]
+
+Desempenho = DIVIDE ( [Tempo Ideal (min)], [Tempo Operacional (min)] )               // [%]
+
+Qualidade = DIVIDE ( [Tempo Ideal Peças Boas (min)], [Tempo Ideal (min)] )           // [%]
+
+OEE = DIVIDE ( [Tempo Ideal Peças Boas (min)], [Tempo Planejado (min)] )             // [%]
+
+Taxa de Refugo = DIVIDE ( [Peças Refugadas], [Peças Apuradas (OEE)] )                // [%] por contagem
+
+Gap OEE vs Meta (p.p.) =                                                             // [0,0%]
+IF ( NOT ISBLANK ( [OEE] ), [OEE] - [Meta OEE] )
+
+// Perdas em minutos (cascata/waterfall das 3 perdas da OEE)
+Perda Disponibilidade (min) = [Tempo Parado (min)]                                   // [min]
+
+Perda Desempenho (min) =                                                             // [min]
+MAX ( [Tempo Operacional (min)] - [Tempo Ideal (min)], 0 )
+
+Perda Qualidade (min) =                                                              // [min]
+[Tempo Ideal (min)] - [Tempo Ideal Peças Boas (min)]
+
+OEE Mês Anterior =                                                                   // [%]
+CALCULATE ( [OEE], DATEADD ( dCalendario[data], -1, MONTH ) )
+
+Var OEE vs Mês Anterior (p.p.) =                                                     // [0,0%]
+IF (
+    NOT ISBLANK ( [OEE] ) && NOT ISBLANK ( [OEE Mês Anterior] ),
+    [OEE] - [OEE Mês Anterior]
+)
+
+Cor OEE =                                                                            // formatação condicional (valor do campo)
+SWITCH (
+    TRUE (),
+    ISBLANK ( [OEE] ), "#9E9E9E",
+    [OEE] >= [Meta OEE], "#2E7D32",
+    [OEE] >= 0.65, "#F9A825",
+    "#C62828"
+)
+
+// Validação cruzada: OEE gravado pelo backend, ponderado pelo tempo planejado.
+// Deve ser igual (ou muito próximo) de [OEE]. Usar só na página "Validação".
+OEE Registrado (Backend) =                                                           // [%]
+DIVIDE (
+    SUMX ( fOEE, fOEE[oee_registrado] * fOEE[tempo_planejado_min] ),
+    [Tempo Planejado (min)]
+)
+
+Diferença OEE BI x Backend (p.p.) = [OEE] - [OEE Registrado (Backend)]               // [0,00%]
+
+
+// ---------------- PASTA: 4. Paradas ----------------
+Minutos Parados (Eventos) = SUM ( fParadas[duracao_min] )                            // [min]
+
+Qtd Paradas = SUM ( fParadas[qtd_eventos] )                                          // [n]
+
+Duração Média da Parada (min) =                                                      // [min]
+DIVIDE ( [Minutos Parados (Eventos)], [Qtd Paradas] )
+
+% Minutos Parados =                                                                  // [%] participação no total exibido
+DIVIDE (
+    [Minutos Parados (Eventos)],
+    CALCULATE ( [Minutos Parados (Eventos)], ALLSELECTED ( dMotivoParada ) )
+)
+
+Pareto % Acumulado =                                                                 // [%] linha do gráfico de Pareto
+VAR MinAtual = [Minutos Parados (Eventos)]
+VAR Total =
+    CALCULATE ( [Minutos Parados (Eventos)], ALLSELECTED ( dMotivoParada ) )
+VAR Ranking =
+    ADDCOLUMNS (
+        ALLSELECTED ( dMotivoParada[motivo_descricao] ),
+        "@min", [Minutos Parados (Eventos)]
+    )
+VAR Acumulado =
+    SUMX ( FILTER ( Ranking, [@min] >= MinAtual ), [@min] )
+RETURN
+    IF ( NOT ISBLANK ( MinAtual ), DIVIDE ( Acumulado, Total ) )
+
+
+// ---------------- PASTA: 5. Segurança ----------------
+Auditorias de Segurança = COUNTROWS ( fSeguranca )                                   // [n]
+
+Auditorias Conformes = SUM ( fSeguranca[auditoria_conforme] )                        // [n]
+
+Auditorias com Ação Necessária =                                                     // [n]
+[Auditorias de Segurança] - [Auditorias Conformes]
+
+% Auditorias Conformes =                                                             // [%]
+DIVIDE ( [Auditorias Conformes], [Auditorias de Segurança] )
+
+% Itens Conformes (Segurança) =                                                      // [%]
+DIVIDE ( SUM ( fSeguranca[itens_conformes] ), SUM ( fSeguranca[itens_verificados] ) )
+
+Não Conformidades (Itens) =                                                          // [n]
+SUM ( fSeguranca[itens_verificados] ) - SUM ( fSeguranca[itens_conformes] )
+
+Ações Sem Plano (Segurança) =                                                        // [n] não conforme e sem plano de ação
+CALCULATE (
+    COUNTROWS ( fSeguranca ),
+    fSeguranca[auditoria_conforme] = 0,
+    fSeguranca[tem_plano_acao] = 0
+)
+
+% EPI Conforme = DIVIDE ( SUM ( fSeguranca[item_epi] ), [Auditorias de Segurança] )                         // [%]
+% Proteções Conformes = DIVIDE ( SUM ( fSeguranca[item_protecoes_maquinas] ), [Auditorias de Segurança] )   // [%]
+% Rotas Desobstruídas = DIVIDE ( SUM ( fSeguranca[item_rotas_emergencia] ), [Auditorias de Segurança] )     // [%]
+% Sinalização Adequada = DIVIDE ( SUM ( fSeguranca[item_sinalizacao] ), [Auditorias de Segurança] )         // [%]
+% Área Sem Riscos = DIVIDE ( SUM ( fSeguranca[item_sem_riscos] ), [Auditorias de Segurança] )               // [%]
+
+
+// ---------------- PASTA: 6. 5S ----------------
+Auditorias 5S = COUNTROWS ( f5S )                                                    // [n]
+
+Nota Média 5S = DIVIDE ( SUM ( f5S[soma_notas] ), 5 * [Auditorias 5S] )              // [0,0] escala 0-5
+
+% Aderência 5S = DIVIDE ( SUM ( f5S[soma_notas] ), SUM ( f5S[soma_maxima] ) )        // [%]
+
+Auditorias 5S Abaixo da Meta =                                                       // [n]
+VAR Meta = [Meta Nota 5S]
+RETURN
+    COUNTROWS ( FILTER ( f5S, f5S[nota_media] < Meta ) )
+
+Planos de Ação 5S = SUM ( f5S[tem_plano_acao] )                                      // [n]
+
+5S Abaixo da Meta Sem Plano =                                                        // [n]
+VAR Meta = [Meta Nota 5S]
+RETURN
+    COUNTROWS ( FILTER ( f5S, f5S[nota_media] < Meta && f5S[tem_plano_acao] = 0 ) )
+
+Nota Seiri = DIVIDE ( SUM ( f5S[nota_seiri] ), [Auditorias 5S] )                     // [0,0]
+Nota Seiton = DIVIDE ( SUM ( f5S[nota_seiton] ), [Auditorias 5S] )                   // [0,0]
+Nota Seiso = DIVIDE ( SUM ( f5S[nota_seiso] ), [Auditorias 5S] )                     // [0,0]
+Nota Seiketsu = DIVIDE ( SUM ( f5S[nota_seiketsu] ), [Auditorias 5S] )               // [0,0]
+Nota Shitsuke = DIVIDE ( SUM ( f5S[nota_shitsuke] ), [Auditorias 5S] )               // [0,0]
