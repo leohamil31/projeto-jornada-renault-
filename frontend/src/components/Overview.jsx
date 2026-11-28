@@ -163,7 +163,7 @@ function GraficoTendencia({ serie }) {
           const destaque = s === ultimo;
           return (
             <g key={s.dia}>
-              <path d={barra(x, Y(s.pecas), larg)} className={`barra-dia ${destaque ? 'destaque' : ''} ${dica?.dia === s.dia ? 'hover' : ''}`}
+              <path d={barra(x, Y(s.pecas), larg)} className={`barra-dia ${s.pecas >= media ? 'acima' : 'abaixo'} ${destaque ? 'destaque' : ''} ${dica?.dia === s.dia ? 'hover' : ''}`}
                 style={{ animationDelay: `${i * 35}ms` }} />
               {mostrarRotuloX(i) && <text x={x + larg / 2} y={base + 18} textAnchor="middle" className="eixo">{diaCurto(s.dia)}</text>}
               {(destaque || s === pico) && (
@@ -404,11 +404,12 @@ export default function Overview() {
             <div className="titulo-linha">
               <div>
                 <h2>Peças produzidas por dia</h2>
-                <p className="sub">Por data de produção; o 3º turno após a meia-noite conta no dia em que começou. Passe o mouse sobre as barras.</p>
+                <p className="sub">Amarelo: dia na média ou acima · vermelho: abaixo da média. Por data de produção; o 3º turno após a meia-noite conta no dia em que começou.</p>
               </div>
               <div className="legenda">
-                <span><i className="leg-barra" /> dia</span>
-                <span><i className="leg-barra destaque" /> mais recente</span>
+                <span><i className="leg-barra acima" /> na média ou acima</span>
+                <span><i className="leg-barra abaixo" /> abaixo da média</span>
+                <span><i className="leg-barra contorno" /> mais recente</span>
                 <span><i className="leg-media" /> média do período</span>
               </div>
             </div>
