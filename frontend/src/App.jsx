@@ -53,7 +53,7 @@ function Etapas({ aba, feito, onIr, temAtual }) {
         const atual = aba === e.id;
         return (
           <li key={e.id} className={`${atual ? 'atual' : ''} ${concluida ? 'feita' : ''}`}>
-            <button type="button" onClick={() => onIr(e.id)} disabled={e.id !== 'apontamento' && !temAtual}>
+            <button type="button" data-tilt onClick={() => onIr(e.id)} disabled={e.id !== 'apontamento' && !temAtual}>
               <span className="etapa-num">{concluida ? '✓' : i + 1}</span>
               {e.label}
             </button>
@@ -64,7 +64,37 @@ function Etapas({ aba, feito, onIr, temAtual }) {
   );
 }
 
+// Inclinação 3D que segue o mouse em qualquer elemento com data-tilt.
+// Só em dispositivos com mouse e quando o usuário não pediu "reduzir movimento".
+function useInclinacao3D() {
+  useEffect(() => {
+    const ok = window.matchMedia?.('(hover: hover) and (pointer: fine)').matches
+      && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (!ok) return undefined;
+    let atual = null;
+    const limpar = (el) => { ['--rx', '--ry', '--gx', '--gy'].forEach((v) => el.style.removeProperty(v)); el.classList.remove('inclinado'); };
+    const mover = (e) => {
+      const el = e.target.closest?.('[data-tilt]');
+      if (atual && atual !== el) { limpar(atual); atual = null; }
+      if (!el) return;
+      atual = el;
+      const r = el.getBoundingClientRect();
+      const px = (e.clientX - r.left) / r.width, py = (e.clientY - r.top) / r.height;
+      el.style.setProperty('--ry', `${(px - 0.5) * 12}deg`);
+      el.style.setProperty('--rx', `${(0.5 - py) * 10}deg`);
+      el.style.setProperty('--gx', `${px * 100}%`);
+      el.style.setProperty('--gy', `${py * 100}%`);
+      el.classList.add('inclinado');
+    };
+    const sair = () => { if (atual) { limpar(atual); atual = null; } };
+    document.addEventListener('pointermove', mover, { passive: true });
+    document.addEventListener('pointerleave', sair);
+    return () => { document.removeEventListener('pointermove', mover); document.removeEventListener('pointerleave', sair); };
+  }, []);
+}
+
 export default function App() {
+  useInclinacao3D();
   const [aba, setAba] = useState('apontamento');
   const [atual, setAtual] = useState(null);
   const [lista, setLista] = useState([]);
@@ -98,7 +128,7 @@ export default function App() {
     <>
       <header className="header">
         <div className="header-top">
-          <img className="logo-img" src={`${import.meta.env.BASE_URL}renault-logo.svg`} alt="Renault" />
+          <img className="logo-img logo-3d" src={`${import.meta.env.BASE_URL}renault-logo.svg`} alt="Renault" />
           <div className="header-title">
             <strong>Lab Lean Digital</strong>
             <span>Laboratório de Lean Manufacturing · UniSENAI PR</span>

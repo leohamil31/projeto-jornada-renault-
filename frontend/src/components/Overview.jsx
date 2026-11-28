@@ -106,7 +106,7 @@ function Sparkline({ valores, rotulo }) {
 function Kpi({ titulo, valor, formato, detalhe, classe, delta, serie, atraso = 0 }) {
   const animado = useContagem(typeof valor === 'number' ? valor : null);
   return (
-    <div className={`kpi ${classe || ''}`} style={{ animationDelay: `${atraso}ms` }}>
+    <div className={`kpi ${classe || ''}`} data-tilt style={{ animationDelay: `${atraso}ms` }}>
       <span className="kpi-titulo">
         {classe && <span className={`kpi-icone ${classe}`} aria-hidden="true">{ICONE_TOM[classe]}</span>}
         {titulo}

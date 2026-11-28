@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { criarApontamento, extrairErros, getAreas, getTurnos, TIPOS_INDICADOR, USUARIOS } from '../api.js';
 import { Errors, Segmented } from '../ui.jsx';
+import Lab3D from './Lab3D.jsx';
 
 const vazio = { idArea: '', idTurno: '', idUsuario: '', idTipoIndicador: '', observacoes: '' };
 
@@ -67,6 +68,8 @@ export default function ApontamentoForm({ onCriado }) {
       <h2>Novo apontamento</h2>
       <p className="sub">Registre o que está acontecendo no posto. Em seguida o sistema leva você para a auditoria de segurança e o volume produzido.</p>
       <Errors erros={erros} />
+
+      {areas.length > 0 && <Lab3D areas={areas} selecionada={form.idArea} onSelecionar={setValor('idArea')} />}
 
       <div className="campo">
         <label>Área</label>

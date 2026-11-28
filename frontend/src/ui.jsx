@@ -41,8 +41,10 @@ export function Segmented({ opcoes, valor, onChange, nome, colunas }) {
           role="radio"
           aria-checked={String(valor) === String(o.valor)}
           className={`seg-opcao ${String(valor) === String(o.valor) ? 'ativo' : ''}`}
+          data-tilt
           onClick={() => onChange(o.valor)}
         >
+          <span className="seg-selo" aria-hidden="true">✓</span>
           <strong>{o.label}</strong>
           {o.detalhe && <span>{o.detalhe}</span>}
         </button>
