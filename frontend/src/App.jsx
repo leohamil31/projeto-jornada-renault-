@@ -1,87 +1,180 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import ApontamentoForm from './components/ApontamentoForm.jsx';
 import AuditoriaSegurancaForm from './components/AuditoriaSegurancaForm.jsx';
 import VolumeProducaoForm from './components/VolumeProducaoForm.jsx';
 import Historico from './components/Historico.jsx';
-import { USE_MOCK, getApontamentos } from './api.js';
+import Overview from './components/Overview.jsx';
+import { USE_MOCK, getApontamentos, getAuditoriaSeguranca, getVolumeProducao } from './api.js';
+import { StatusChip, fmtDataCurta } from './ui.jsx';
 
-const ABAS = [
-  { id: 'apontamento', label: 'Apontamento', icon: 'M12 5v14M5 12h14' },
-  { id: 'seguranca', label: 'Auditoria de segurança', icon: 'M12 3 4 7v5c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V7l-8-4Zm-3 9 2 2 4-4' },
-  { id: 'volume', label: 'Volume de produção', icon: 'M3 3v18h18M7 15v-3m5 3V7m5 8V5' },
-  { id: 'historico', label: 'Histórico', icon: 'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2' },
+const ICONES = {
+  apontamento: 'M12 5v14M5 12h14',
+  seguranca: 'M12 3 4 7v5c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V7l-8-4Zm-3 9 2 2 4-4',
+  volume: 'M3 3v18h18M7 15v-3m5 3V7m5 8V5',
+  historico: 'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2',
+  overview: 'M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z',
+};
+
+// A navegação deixa explícita a divisão do sistema:
+// operação no posto (gemba) x visão gerencial (Power BI).
+const GRUPOS = [
+  {
+    titulo: 'Operação no posto',
+    abas: [
+      { id: 'apontamento', label: 'Apontamento' },
+      { id: 'seguranca', label: 'Segurança' },
+      { id: 'volume', label: 'Volume' },
+      { id: 'historico', label: 'Histórico' },
+    ],
+  },
+  { titulo: 'Gestão', abas: [{ id: 'overview', label: 'Overview gerencial' }] },
 ];
+
+const ETAPAS = [
+  { id: 'apontamento', label: 'Apontamento' },
+  { id: 'seguranca', label: 'Auditoria de segurança' },
+  { id: 'volume', label: 'Volume produzido' },
+];
+
+function Icone({ d, size = 18 }) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={d} />
+    </svg>
+  );
+}
+
+function Etapas({ aba, feito, onIr, temAtual }) {
+  return (
+    <ol className="etapas">
+      {ETAPAS.map((e, i) => {
+        // Na tela de novo apontamento, o fluxo recomeça: nenhuma etapa aparece concluída.
+        const concluida = aba !== 'apontamento' && (e.id === 'apontamento' ? temAtual : feito[e.id]);
+        const atual = aba === e.id;
+        return (
+          <li key={e.id} className={`${atual ? 'atual' : ''} ${concluida ? 'feita' : ''}`}>
+            <button type="button" onClick={() => onIr(e.id)} disabled={e.id !== 'apontamento' && !temAtual}>
+              <span className="etapa-num">{concluida ? '✓' : i + 1}</span>
+              {e.label}
+            </button>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
 
 export default function App() {
   const [aba, setAba] = useState('apontamento');
   const [atual, setAtual] = useState(null);
-
   const [lista, setLista] = useState([]);
+  const [feito, setFeito] = useState({ seguranca: false, volume: false });
 
   useEffect(() => {
-    if (aba === 'historico') return;
+    if (aba === 'historico' || aba === 'overview') return;
     getApontamentos().then((l) => {
-      setLista(l);
-      setAtual((cur) => cur || l[l.length - 1] || null);
+      // Mais recente primeiro, independente da ordem devolvida pela API ou pelo mock.
+      const ordenada = [...l].sort((a, b) => b.idApontamento - a.idApontamento);
+      setLista(ordenada);
+      setAtual((cur) => cur || ordenada[0] || null);
     }).catch(() => setLista([]));
   }, [aba]);
 
+  const conferirEtapas = useCallback(() => {
+    if (!atual) return setFeito({ seguranca: false, volume: false });
+    Promise.all([
+      getAuditoriaSeguranca(atual.idApontamento).then(() => true).catch(() => false),
+      getVolumeProducao(atual.idApontamento).then(() => true).catch(() => false),
+    ]).then(([seguranca, volume]) => setFeito({ seguranca, volume }));
+  }, [atual]);
+
+  useEffect(conferirEtapas, [conferirEtapas]);
+
   const selecionar = (a, destino = 'seguranca') => { setAtual(a); setAba(destino); };
   const escolher = (e) => setAtual(lista.find((x) => String(x.idApontamento) === e.target.value) || null);
+  const operacao = ['apontamento', 'seguranca', 'volume'].includes(aba);
 
   return (
     <>
       <header className="header">
         <div className="header-top">
           <img className="logo-img" src={`${import.meta.env.BASE_URL}renault-logo.svg`} alt="Renault" />
-          <div className="header-title">Lab Lean Digital · Renault do Brasil</div>
-          {USE_MOCK && <span className="badge" style={{ marginLeft: 'auto' }}>Modo demonstração (sem banco)</span>}
+          <div className="header-title">
+            <strong>Lab Lean Digital</strong>
+            <span>Laboratório de Lean Manufacturing · UniSENAI PR</span>
+          </div>
+          {USE_MOCK && <span className="badge demo">Modo demonstração</span>}
         </div>
-        <nav className="tabs">
-          {ABAS.map((t) => (
-            <button
-              key={t.id}
-              className={`tab ${aba === t.id ? 'active' : ''}`}
-              onClick={() => setAba(t.id)}
-            >
-              <span className="icon-glass">
-                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d={t.icon} />
-                </svg>
-              </span>
-              {t.label}
-            </button>
+        <nav className="nav-grupos" aria-label="Seções">
+          {GRUPOS.map((g) => (
+            <div className="nav-grupo" key={g.titulo}>
+              <span className="nav-titulo">{g.titulo}</span>
+              <div className="tabs">
+                {g.abas.map((t) => (
+                  <button
+                    key={t.id}
+                    className={`tab ${aba === t.id ? 'active' : ''}`}
+                    aria-current={aba === t.id ? 'page' : undefined}
+                    onClick={() => setAba(t.id)}
+                  >
+                    <span className="icon-glass"><Icone d={ICONES[t.id]} /></span>
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+            </div>
           ))}
         </nav>
       </header>
 
-      <main className="container">
+      <main className={`container ${aba === 'overview' ? 'wide' : ''}`}>
+        {/* key = aba: cada troca de tela reinicia a animação de entrada */}
+        <div className="tela" key={aba}>
+        {operacao && <Etapas aba={aba} feito={feito} temAtual={!!atual} onIr={setAba} />}
+
         {(aba === 'seguranca' || aba === 'volume') && (
-          <div className="card" style={{ marginBottom: 16 }}>
-            <label>Apontamento</label>
-            {lista.length ? (
-              <select value={atual ? atual.idApontamento : ''} onChange={escolher}>
-                {lista.map((a) => (
-                  <option key={a.idApontamento} value={a.idApontamento}>
-                    #{a.idApontamento} · {a.nomeArea} · {a.nomeTurno} · {a.nomeUsuario}
-                  </option>
-                ))}
-              </select>
+          <div className="card contexto-card">
+            {atual ? (
+              <>
+                <div className="contexto-info">
+                  <span className="contexto-id">#{atual.idApontamento}</span>
+                  <div>
+                    <strong>{atual.nomeArea} · {atual.nomeTurno}</strong>
+                    <span>{atual.nomeUsuario} · {fmtDataCurta(atual.dataHora)}</span>
+                  </div>
+                  <StatusChip status={atual.status} />
+                </div>
+                <div className="contexto-troca">
+                  <label htmlFor="troca-apontamento">Trocar apontamento</label>
+                  <select id="troca-apontamento" value={atual.idApontamento} onChange={escolher}>
+                    {lista.map((a) => (
+                      <option key={a.idApontamento} value={a.idApontamento}>
+                        #{a.idApontamento} · {a.nomeArea} · {a.nomeTurno} · {a.nomeUsuario}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </>
             ) : (
-              <p className="sub">
+              <p className="sub" style={{ margin: 0 }}>
                 Nenhum apontamento ainda. <button className="link" onClick={() => setAba('apontamento')}>Criar apontamento</button>
               </p>
             )}
           </div>
         )}
-        {aba === 'apontamento' && (
-          <>
-            <ApontamentoForm onCriado={(a) => selecionar(a)} />
-          </>
+
+        {aba === 'apontamento' && <ApontamentoForm onCriado={(a) => { setLista((l) => [a, ...l]); selecionar(a); }} />}
+        {aba === 'seguranca' && atual && (
+          <AuditoriaSegurancaForm key={atual.idApontamento} idApontamento={atual.idApontamento}
+            onSalvo={() => { conferirEtapas(); }} onProximo={() => setAba('volume')} />
         )}
-        {aba === 'seguranca' && atual && <AuditoriaSegurancaForm key={atual.idApontamento} idApontamento={atual.idApontamento} />}
-        {aba === 'volume' && atual && <VolumeProducaoForm key={atual.idApontamento} idApontamento={atual.idApontamento} />}
+        {aba === 'volume' && atual && (
+          <VolumeProducaoForm key={atual.idApontamento} idApontamento={atual.idApontamento}
+            onSalvo={conferirEtapas} onNovo={() => setAba('apontamento')} />
+        )}
         {aba === 'historico' && <Historico onSelecionar={selecionar} />}
+        {aba === 'overview' && <Overview />}
+        </div>
       </main>
     </>
   );

@@ -15,14 +15,24 @@ const vazio = {
   planoAcao: '',
 };
 
-export default function AuditoriaSegurancaForm({ idApontamento }) {
+export default function AuditoriaSegurancaForm({ idApontamento, onSalvo, onProximo }) {
   const [form, setForm] = useState(vazio);
   const [erros, setErros] = useState([]);
   const [loading, setLoading] = useState(false);
   const [resultado, setResultado] = useState(null);
 
+  const respostas = Object.values(form.verificacoes);
+  const respondidas = respostas.filter((v) => v !== null).length;
+  const naoConformes = respostas.filter((v) => v === false).length;
+
   const setVerificacao = (key, value) => {
     setForm((current) => ({ ...current, verificacoes: { ...current.verificacoes, [key]: value } }));
+  };
+  const todosConformes = () => {
+    setForm((current) => ({
+      ...current,
+      verificacoes: Object.fromEntries(Object.entries(current.verificacoes).map(([k, v]) => [k, v === null ? true : v])),
+    }));
   };
 
   const submit = async (e) => {
@@ -33,9 +43,7 @@ export default function AuditoriaSegurancaForm({ idApontamento }) {
     if (naoRespondidas.length) {
       return setErros(naoRespondidas.map(({ label }) => `Responda à verificação: ${label}.`));
     }
-
-    const temNaoConformidade = Object.values(form.verificacoes).some((conforme) => !conforme);
-    if (temNaoConformidade && !form.planoAcao.trim()) {
+    if (naoConformes && !form.planoAcao.trim()) {
       return setErros(['Informe o plano de ação para os itens não conformes.']);
     }
 
@@ -47,6 +55,7 @@ export default function AuditoriaSegurancaForm({ idApontamento }) {
         planoAcao: form.planoAcao.trim() || null,
       }));
       setForm(vazio);
+      onSalvo?.();
     } catch (err) {
       setErros(extrairErros(err));
     } finally {
@@ -56,53 +65,70 @@ export default function AuditoriaSegurancaForm({ idApontamento }) {
 
   return (
     <form className="card" onSubmit={submit}>
-      <h2>Auditoria de segurança</h2>
-      <p className="sub">Verifique os principais riscos da área. Esta checklist não substitui os procedimentos de segurança da unidade.</p>
+      <div className="titulo-linha">
+        <div>
+          <h2>Auditoria de segurança</h2>
+          <p className="sub">Verifique os principais riscos da área. Esta checklist não substitui os procedimentos de segurança da unidade.</p>
+        </div>
+        <div className="progresso" aria-live="polite">
+          <strong>{respondidas}/{VERIFICACOES_SEGURANCA.length}</strong>
+          <span>respondidos</span>
+        </div>
+      </div>
+      <div className="barra-progresso" aria-hidden="true">
+        <div style={{ width: `${(respondidas / VERIFICACOES_SEGURANCA.length) * 100}%` }} />
+      </div>
       <Errors erros={erros} />
       {resultado && (
         <div className={`alert ${resultado.status === 'CONFORME' ? 'success' : 'error'}`} role="status">
           Auditoria #{resultado.idAuditoriaSeguranca} registrada: {resultado.status === 'CONFORME' ? 'todos os itens conformes.' : 'há itens que precisam de ação.'}
+          {onProximo && <button type="button" className="link forte" onClick={onProximo}>Informar volume produzido →</button>}
         </div>
       )}
-      <div className="safety-checks">
-        {VERIFICACOES_SEGURANCA.map(({ key, label }) => (
-          <fieldset className="safety-check" key={key}>
-            <legend>{label}</legend>
-            <label className="safety-choice">
-              <input
-                type="radio"
-                name={key}
-                value="conforme"
-                checked={form.verificacoes[key] === true}
-                onChange={() => setVerificacao(key, true)}
-              />
-              Conforme
-            </label>
-            <label className="safety-choice">
-              <input
-                type="radio"
-                name={key}
-                value="nao-conforme"
-                checked={form.verificacoes[key] === false}
-                onChange={() => setVerificacao(key, false)}
-              />
-              Não conforme
-            </label>
-          </fieldset>
-        ))}
-        <div>
-          <label htmlFor="plano-acao">Plano de ação</label>
+
+      <div className="actions" style={{ marginTop: 4, marginBottom: 14 }}>
+        <button type="button" className="btn ghost pequeno" onClick={todosConformes} disabled={respondidas === VERIFICACOES_SEGURANCA.length}>
+          ✓ Marcar restantes como conformes
+        </button>
+      </div>
+
+      <div className="checklist">
+        {VERIFICACOES_SEGURANCA.map(({ key, label }, i) => {
+          const v = form.verificacoes[key];
+          return (
+            <div className={`check-item ${v === true ? 'sim' : v === false ? 'nao' : ''}`} key={key} role="group" aria-label={label}>
+              <span className="check-num">{i + 1}</span>
+              <span className="check-texto">{label}</span>
+              <div className="check-botoes">
+                <button type="button" aria-pressed={v === true} className={`check-btn sim ${v === true ? 'ativo' : ''}`} onClick={() => setVerificacao(key, true)}>
+                  ✓ Conforme
+                </button>
+                <button type="button" aria-pressed={v === false} className={`check-btn nao ${v === false ? 'ativo' : ''}`} onClick={() => setVerificacao(key, false)}>
+                  ✕ Não conforme
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {naoConformes > 0 && (
+        <div className="plano-acao">
+          <label htmlFor="plano-acao">
+            Plano de ação <span className="obrigatorio">obrigatório · {naoConformes} {naoConformes === 1 ? 'item não conforme' : 'itens não conformes'}</span>
+          </label>
           <textarea
             id="plano-acao"
             value={form.planoAcao}
             onChange={(e) => setForm((current) => ({ ...current, planoAcao: e.target.value }))}
-            placeholder="Descreva como os itens não conformes serão tratados"
-            required={Object.values(form.verificacoes).some((conforme) => conforme === false)}
+            placeholder="O que será feito, por quem e até quando"
+            required
           />
         </div>
-      </div>
+      )}
+
       <div className="actions">
-        <button className="btn" disabled={loading}>{loading ? 'Salvando...' : 'Salvar auditoria de segurança'}</button>
+        <button className="btn btn-grande" disabled={loading}>{loading ? 'Salvando...' : 'Salvar auditoria de segurança'}</button>
       </div>
     </form>
   );
