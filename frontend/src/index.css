@@ -479,3 +479,17 @@ th { background: #fafafa; font-size: 12px; text-transform: uppercase; color: var
   .etapas { grid-template-columns: repeat(3, 1fr); gap: 6px; }
   .etapas button { flex-direction: column; text-align: center; gap: 4px; padding: 8px 4px; font-size: 11.5px; line-height: 1.2; }
 }
+
+/* Peças por dia: cor pela média do período (acima = amarelo, abaixo = vermelho) */
+.barra-dia.acima { fill: var(--yellow); stroke: #b9a500; stroke-width: 1; }
+.barra-dia.abaixo { fill: var(--err); stroke: #9b1f17; stroke-width: 1; }
+.barra-dia.acima.hover { fill: #f5e94d; }
+.barra-dia.abaixo.hover { fill: #b3261e; }
+.barra-dia.destaque { stroke: var(--black); stroke-width: 2.2; }
+.leg-barra.acima { background: var(--yellow); outline: 1px solid #b9a500; }
+.leg-barra.abaixo { background: var(--err); }
+.leg-barra.contorno { background: transparent; outline: 2px solid var(--black); }
+.barra-dia.abaixo.destaque.hover { fill: #b3261e; }
+/* Linha da média escura: contrasta com barras amarelas e vermelhas */
+.linha-media { stroke: var(--black); stroke-width: 1.6; stroke-dasharray: 6 4; }
+.leg-media { border-top-color: var(--black); }
